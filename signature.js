@@ -67,51 +67,57 @@ function addSignature(event, lookForBanner) {
     }
   }
 
-  function safely(step) {
+  // Runs a step. If it breaks, does the next best thing instead of leaving Outlook waiting.
+  function safely(step, nextBest) {
     return function (result) {
-      try { step(result); } catch (error) { finish(); }
+      try { step(result); } catch (error) { (nextBest || finish)(); }
     };
   }
 
-  function insertText() {
+  var insertText = safely(function () {
     item.body.setSignatureAsync(signatureText(), { coercionType: "text" }, finish);
-  }
+  });
 
-  function insertHtml(withBanner, ifItFails) {
-    item.body.setSignatureAsync(signatureHtml(withBanner), { coercionType: "html" }, safely(function (result) {
-      if (worked(result)) { finish(); } else { ifItFails(); }
-    }));
-  }
-
-  function insertWithoutBanner() {
-    insertHtml(false, insertText);
-  }
+  var insertWithoutBanner = safely(function () {
+    item.body.setSignatureAsync(signatureHtml(false), { coercionType: "html" }, function (result) {
+      if (worked(result)) { finish(); } else { insertText(); }
+    });
+  }, insertText);
 
   function insertWithBanner(attachmentId) {
-    insertHtml(true, function () {
-      // The picture is attached but the signature didn't go in, so take the picture out again.
-      if (attachmentId) { item.removeAttachmentAsync(attachmentId, safely(insertWithoutBanner)); } else { insertWithoutBanner(); }
-    });
+    // If the signature doesn't go in, take the attached picture out again.
+    var undo = safely(function () {
+      if (!attachmentId) { insertWithoutBanner(); return; }
+      item.removeAttachmentAsync(attachmentId, insertWithoutBanner);
+    }, insertWithoutBanner);
+    safely(function () {
+      item.body.setSignatureAsync(signatureHtml(true), { coercionType: "html" }, function (result) {
+        if (worked(result)) { finish(); } else { undo(); }
+      });
+    }, undo)();
   }
 
-  function attachBanner() {
-    item.addFileAttachmentFromBase64Async(BANNER, BANNER_FILE, { isInline: true }, safely(function (result) {
+  var attachBanner = safely(function () {
+    item.addFileAttachmentFromBase64Async(BANNER, BANNER_FILE, { isInline: true }, function (result) {
       if (worked(result)) { insertWithBanner(result.value); } else { insertWithoutBanner(); }
-    }));
-  }
+    });
+  }, insertWithoutBanner);
+
+  var attachBannerOnce = safely(function () {
+    item.getAttachmentsAsync(function (result) {
+      if (worked(result) && hasBanner(result.value)) { insertWithBanner(); } else { attachBanner(); }
+    });
+  }, attachBanner);
 
   safely(function () {
-    item.getComposeTypeAsync(safely(function (result) {
-      var type = {};
-      if (worked(result) && result.value) { type = result.value; }
-      if (type.coercionType === "text") { insertText(); return; }
-      if (type.composeType !== "newMail") { insertWithoutBanner(); return; }
-      if (!lookForBanner) { attachBanner(); return; }
-      item.getAttachmentsAsync(safely(function (list) {
-        if (worked(list) && hasBanner(list.value)) { insertWithBanner(); } else { attachBanner(); }
-      }));
-    }));
-  })();
+    item.getComposeTypeAsync(function (result) {
+      var message = {};
+      if (worked(result) && result.value) { message = result.value; }
+      if (message.coercionType === "text") { insertText(); return; }
+      if (message.composeType !== "newMail") { insertWithoutBanner(); return; }
+      if (lookForBanner) { attachBannerOnce(); } else { attachBanner(); }
+    });
+  }, insertWithoutBanner)();
 }
 
 // Outlook calls this by itself when a new message, reply or forward opens.
