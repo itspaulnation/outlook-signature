@@ -23,6 +23,11 @@ a{color:var(--blue)}
 a:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 p{margin:0 0 12px}
 p:last-child{margin:0}
+p+h2{margin-top:24px}
+button.go{border:0;font-family:inherit;font-size:inherit;line-height:inherit;cursor:pointer}
+#signature{margin:16px 0;padding:4px 16px 16px;border:1px solid #d9d9d5;border-radius:8px}
+ol+p:last-child{margin-top:18px}
+#copied{margin-left:10px}
 </style>
 </head>
 <body>
@@ -35,15 +40,51 @@ p:last-child{margin:0}
 <li>Open Outlook's add-ins window. It takes a few seconds to show up.<br><a class="go" href="https://aka.ms/olksideload" target="_blank" rel="noopener">Open Outlook</a></li>
 <li>Select <b>My add-ins</b>. At the bottom, under <b>Custom Addins</b>, select <b>Add a custom add-in</b>, then <b>Add from File</b>.</li>
 <li>Pick <b>outlook-signature.xml</b> and accept the prompts.</li>
-<li>Refresh Outlook and start a new message. The signature should already be there.</li>
+<li>Refresh Outlook and start a new message. The signature shows up by itself. Give it about 10 seconds the first time.</li>
 </ol>
 </section>
 <section>
+<h2>If it doesn't show up by itself</h2>
+<p>Microsoft has an <a href="https://github.com/OfficeDev/office-js/issues/6956" target="_blank" rel="noopener">open bug</a> that can stop add-ins from starting on their own on the web and in the new Outlook for Windows. If you run into it, put the signature in Outlook's own settings. You only do this once.</p>
+<div id="signature"></div>
+<ol>
+<li>Copy it.<br><button class="go" id="copy" type="button">Copy the signature</button><span id="copied" role="status"></span></li>
+<li>In Outlook, select <b>File</b>, then <b>Settings</b>, <b>Accounts</b> and <b>Signatures</b>.</li>
+<li>Select <b>Add signature</b>, give it a name and paste.</li>
+<li>Check the boxes for new messages and replies, then <b>Save</b>.</li>
+</ol>
+<p>To add it to just one message, select <b>Apps</b> in the message, then <b>Email signature</b>.</p>
+</section>
+<section>
 <h2>On your phone</h2>
-<p>Close the Outlook app and open it again. There's nothing to install.</p>
+<p>Close the Outlook app and open it again. There's nothing to install. If you answer from the bottom of a message, the signature stays hidden until you open the reply full screen. On some Android phones it doesn't start every time.</p>
 <h2>To take it off</h2>
 <p>Open the same window, find it under Custom Addins, then select the three dots and Remove.</p>
 </section>
 </main>
+<script>
+// signature.js is written for Outlook. This page only borrows the signature from it, so these stand in for Outlook.
+var Office = { onReady: function () {}, actions: { associate: function () {} } };
+</script>
+<script src="signature.js"></script>
+<script>
+var box = document.getElementById("signature");
+box.innerHTML = signatureHtml(false);
+document.getElementById("copy").onclick = function () {
+  var done = false;
+  function put(event) {
+    event.clipboardData.setData("text/html", signatureHtml(false));
+    event.clipboardData.setData("text/plain", signatureText());
+    event.preventDefault();
+    done = true;
+  }
+  getSelection().selectAllChildren(box);
+  document.addEventListener("copy", put);
+  document.execCommand("copy");
+  document.removeEventListener("copy", put);
+  if (done) { getSelection().removeAllRanges(); }
+  document.getElementById("copied").textContent = done ? "Copied." : "It's selected. Press Command C or Ctrl C.";
+};
+</script>
 </body>
 </html>

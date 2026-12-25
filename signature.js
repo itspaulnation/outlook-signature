@@ -120,9 +120,20 @@ function addSignature(event, lookForBanner) {
   }, insertWithoutBanner)();
 }
 
-// Outlook calls this by itself when a new message, reply or forward opens.
+// Phones don't support listing a message's attachments, so there the banner goes straight in.
+function onPhone() {
+  try {
+    var host = Office.context.mailbox.diagnostics.hostName;
+    return !host || host === "OutlookIOS" || host === "OutlookAndroid";
+  } catch (error) {
+    return true;
+  }
+}
+
+// Outlook calls this by itself when a new message, reply or forward opens. It sometimes runs late,
+// after the button was already used, so it looks for the banner before attaching it.
 function onNewMessageComposeHandler(event) {
-  addSignature(event, false);
+  addSignature(event, !onPhone());
 }
 
 // The "Add signature" button, for putting it back or adding it where Outlook didn't.
